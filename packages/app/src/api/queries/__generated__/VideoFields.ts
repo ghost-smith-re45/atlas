@@ -7,14 +7,25 @@
 // GraphQL fragment: VideoFields
 // ====================================================
 
-export interface VideoFields_media_location {
+export interface VideoFields_media_location_HTTPVideoMediaLocation {
   __typename: 'HTTPVideoMediaLocation'
   host: string
   port: number | null
 }
 
+export interface VideoFields_media_location_JoystreamVideoMediaLocation {
+  __typename: 'JoystreamVideoMediaLocation'
+  dataObjectID: string
+}
+
+export type VideoFields_media_location =
+  | VideoFields_media_location_HTTPVideoMediaLocation
+  | VideoFields_media_location_JoystreamVideoMediaLocation
+
 export interface VideoFields_media {
   __typename: 'VideoMedia'
+  pixelHeight: number
+  pixelWidth: number
   location: VideoFields_media_location
 }
 
