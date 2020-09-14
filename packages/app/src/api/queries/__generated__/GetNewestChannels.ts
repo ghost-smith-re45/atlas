@@ -12,6 +12,7 @@ export interface GetNewestChannels_channels {
   id: string;
   handle: string;
   avatarPhotoURL: string;
+  coverPhotoURL: string;
   totalViews: number;
 }
 
