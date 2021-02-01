@@ -16,6 +16,19 @@ export type VideoFieldsFragment = { __typename: 'Video', id: string, title: stri
     & LicenseFieldsFragment
   ) };
 
+export type GetVideoQueryVariables = Types.Exact<{
+  id: Types.Scalars['ID'];
+}>;
+
+
+export type GetVideoQuery = { __typename: 'Query', video?: Types.Maybe<(
+    { __typename: 'Video', channel: (
+      { __typename: 'Channel' }
+      & BasicChannelFieldsFragment
+    ) }
+    & VideoFieldsFragment
+  )> };
+
 export type GetVideosConnectionQueryVariables = Types.Exact<{
   first?: Types.Maybe<Types.Scalars['Int']>;
   after?: Types.Maybe<Types.Scalars['String']>;
@@ -60,19 +73,6 @@ export type GetCoverVideoQuery = { __typename: 'Query', coverVideo: { __typename
       { __typename: 'VideoMedia' }
       & VideoMediaFieldsFragment
     ) } };
-
-export type GetVideoQueryVariables = Types.Exact<{
-  id: Types.Scalars['ID'];
-}>;
-
-
-export type GetVideoQuery = { __typename: 'Query', video?: Types.Maybe<(
-    { __typename: 'Video', channel: (
-      { __typename: 'Channel' }
-      & BasicChannelFieldsFragment
-    ) }
-    & VideoFieldsFragment
-  )> };
 
 export type AddVideoViewMutationVariables = Types.Exact<{
   videoId: Types.Scalars['ID'];
@@ -138,6 +138,43 @@ export const VideoFieldsFragmentDoc = gql`
 }
     ${VideoMediaFieldsFragmentDoc}
 ${LicenseFieldsFragmentDoc}`;
+export const GetVideoDocument = gql`
+    query GetVideo($id: ID!) {
+  video(where: {id: $id}) {
+    ...VideoFields
+    channel {
+      ...BasicChannelFields
+    }
+  }
+}
+    ${VideoFieldsFragmentDoc}
+${BasicChannelFieldsFragmentDoc}`;
+
+/**
+ * __useGetVideoQuery__
+ *
+ * To run a query within a React component, call `useGetVideoQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetVideoQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetVideoQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useGetVideoQuery(baseOptions: Apollo.QueryHookOptions<GetVideoQuery, GetVideoQueryVariables>) {
+        return Apollo.useQuery<GetVideoQuery, GetVideoQueryVariables>(GetVideoDocument, baseOptions);
+      }
+export function useGetVideoLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<GetVideoQuery, GetVideoQueryVariables>) {
+          return Apollo.useLazyQuery<GetVideoQuery, GetVideoQueryVariables>(GetVideoDocument, baseOptions);
+        }
+export type GetVideoQueryHookResult = ReturnType<typeof useGetVideoQuery>;
+export type GetVideoLazyQueryHookResult = ReturnType<typeof useGetVideoLazyQuery>;
+export type GetVideoQueryResult = Apollo.QueryResult<GetVideoQuery, GetVideoQueryVariables>;
 export const GetVideosConnectionDocument = gql`
     query GetVideosConnection($first: Int, $after: String, $categoryId: ID, $channelId: ID, $channelIdIn: [ID], $createdAtGte: Date, $orderBy: VideoOrderByInput = createdAt_DESC) {
   videosConnection(first: $first, after: $after, where: {categoryId_eq: $categoryId, channelId_eq: $channelId, isCurated_eq: false, channelId_in: $channelIdIn, createdAt_gte: $createdAtGte}, orderBy: $orderBy) {
@@ -293,43 +330,6 @@ export function useGetCoverVideoLazyQuery(baseOptions?: Apollo.LazyQueryHookOpti
 export type GetCoverVideoQueryHookResult = ReturnType<typeof useGetCoverVideoQuery>;
 export type GetCoverVideoLazyQueryHookResult = ReturnType<typeof useGetCoverVideoLazyQuery>;
 export type GetCoverVideoQueryResult = Apollo.QueryResult<GetCoverVideoQuery, GetCoverVideoQueryVariables>;
-export const GetVideoDocument = gql`
-    query GetVideo($id: ID!) {
-  video(where: {id: $id}) {
-    ...VideoFields
-    channel {
-      ...BasicChannelFields
-    }
-  }
-}
-    ${VideoFieldsFragmentDoc}
-${BasicChannelFieldsFragmentDoc}`;
-
-/**
- * __useGetVideoQuery__
- *
- * To run a query within a React component, call `useGetVideoQuery` and pass it any options that fit your needs.
- * When your component renders, `useGetVideoQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useGetVideoQuery({
- *   variables: {
- *      id: // value for 'id'
- *   },
- * });
- */
-export function useGetVideoQuery(baseOptions: Apollo.QueryHookOptions<GetVideoQuery, GetVideoQueryVariables>) {
-        return Apollo.useQuery<GetVideoQuery, GetVideoQueryVariables>(GetVideoDocument, baseOptions);
-      }
-export function useGetVideoLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<GetVideoQuery, GetVideoQueryVariables>) {
-          return Apollo.useLazyQuery<GetVideoQuery, GetVideoQueryVariables>(GetVideoDocument, baseOptions);
-        }
-export type GetVideoQueryHookResult = ReturnType<typeof useGetVideoQuery>;
-export type GetVideoLazyQueryHookResult = ReturnType<typeof useGetVideoLazyQuery>;
-export type GetVideoQueryResult = Apollo.QueryResult<GetVideoQuery, GetVideoQueryVariables>;
 export const AddVideoViewDocument = gql`
     mutation AddVideoView($videoId: ID!, $channelId: ID!) {
   addVideoView(videoId: $videoId, channelId: $channelId) {

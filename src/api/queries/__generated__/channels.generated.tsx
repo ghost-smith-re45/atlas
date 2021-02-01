@@ -6,6 +6,16 @@ export type BasicChannelFieldsFragment = { __typename: 'Channel', id: string, ha
 
 export type AllChannelFieldsFragment = { __typename: 'Channel', id: string, handle: string, avatarPhotoUrl?: Types.Maybe<string>, coverPhotoUrl?: Types.Maybe<string>, follows?: Types.Maybe<number> };
 
+export type GetChannelQueryVariables = Types.Exact<{
+  id: Types.Scalars['ID'];
+}>;
+
+
+export type GetChannelQuery = { __typename: 'Query', channel?: Types.Maybe<(
+    { __typename: 'Channel' }
+    & AllChannelFieldsFragment
+  )> };
+
 export type GetChannelsConnectionQueryVariables = Types.Exact<{
   first?: Types.Maybe<Types.Scalars['Int']>;
   after?: Types.Maybe<Types.Scalars['String']>;
@@ -16,16 +26,6 @@ export type GetChannelsConnectionQuery = { __typename: 'Query', channelsConnecti
         { __typename: 'Channel' }
         & AllChannelFieldsFragment
       ) }>, pageInfo: { __typename: 'PageInfo', hasNextPage: boolean, endCursor?: Types.Maybe<string> } } };
-
-export type GetChannelQueryVariables = Types.Exact<{
-  id: Types.Scalars['ID'];
-}>;
-
-
-export type GetChannelQuery = { __typename: 'Query', channel?: Types.Maybe<(
-    { __typename: 'Channel' }
-    & AllChannelFieldsFragment
-  )> };
 
 export type FollowChannelMutationVariables = Types.Exact<{
   channelId: Types.Scalars['ID'];
@@ -57,6 +57,39 @@ export const AllChannelFieldsFragmentDoc = gql`
   follows
 }
     `;
+export const GetChannelDocument = gql`
+    query GetChannel($id: ID!) {
+  channel(where: {id: $id}) {
+    ...AllChannelFields
+  }
+}
+    ${AllChannelFieldsFragmentDoc}`;
+
+/**
+ * __useGetChannelQuery__
+ *
+ * To run a query within a React component, call `useGetChannelQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGetChannelQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGetChannelQuery({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useGetChannelQuery(baseOptions: Apollo.QueryHookOptions<GetChannelQuery, GetChannelQueryVariables>) {
+        return Apollo.useQuery<GetChannelQuery, GetChannelQueryVariables>(GetChannelDocument, baseOptions);
+      }
+export function useGetChannelLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<GetChannelQuery, GetChannelQueryVariables>) {
+          return Apollo.useLazyQuery<GetChannelQuery, GetChannelQueryVariables>(GetChannelDocument, baseOptions);
+        }
+export type GetChannelQueryHookResult = ReturnType<typeof useGetChannelQuery>;
+export type GetChannelLazyQueryHookResult = ReturnType<typeof useGetChannelLazyQuery>;
+export type GetChannelQueryResult = Apollo.QueryResult<GetChannelQuery, GetChannelQueryVariables>;
 export const GetChannelsConnectionDocument = gql`
     query GetChannelsConnection($first: Int, $after: String) {
   channelsConnection(first: $first, after: $after, orderBy: createdAt_DESC) {
@@ -101,39 +134,6 @@ export function useGetChannelsConnectionLazyQuery(baseOptions?: Apollo.LazyQuery
 export type GetChannelsConnectionQueryHookResult = ReturnType<typeof useGetChannelsConnectionQuery>;
 export type GetChannelsConnectionLazyQueryHookResult = ReturnType<typeof useGetChannelsConnectionLazyQuery>;
 export type GetChannelsConnectionQueryResult = Apollo.QueryResult<GetChannelsConnectionQuery, GetChannelsConnectionQueryVariables>;
-export const GetChannelDocument = gql`
-    query GetChannel($id: ID!) {
-  channel(where: {id: $id}) {
-    ...AllChannelFields
-  }
-}
-    ${AllChannelFieldsFragmentDoc}`;
-
-/**
- * __useGetChannelQuery__
- *
- * To run a query within a React component, call `useGetChannelQuery` and pass it any options that fit your needs.
- * When your component renders, `useGetChannelQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useGetChannelQuery({
- *   variables: {
- *      id: // value for 'id'
- *   },
- * });
- */
-export function useGetChannelQuery(baseOptions: Apollo.QueryHookOptions<GetChannelQuery, GetChannelQueryVariables>) {
-        return Apollo.useQuery<GetChannelQuery, GetChannelQueryVariables>(GetChannelDocument, baseOptions);
-      }
-export function useGetChannelLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<GetChannelQuery, GetChannelQueryVariables>) {
-          return Apollo.useLazyQuery<GetChannelQuery, GetChannelQueryVariables>(GetChannelDocument, baseOptions);
-        }
-export type GetChannelQueryHookResult = ReturnType<typeof useGetChannelQuery>;
-export type GetChannelLazyQueryHookResult = ReturnType<typeof useGetChannelLazyQuery>;
-export type GetChannelQueryResult = Apollo.QueryResult<GetChannelQuery, GetChannelQueryVariables>;
 export const FollowChannelDocument = gql`
     mutation FollowChannel($channelId: ID!) {
   followChannel(channelId: $channelId) {
