@@ -36,6 +36,7 @@ const RegularTemplate: Story<FiltersBarProps> = () => {
   const betweenMdAndLgMatch = mdMatch && !lgMatch
 
   const filtersBarLogic = useFiltersBar()
+
   const {
     setVideoWhereInput,
     filters: { setIsFiltersOpen },
@@ -61,7 +62,7 @@ const RegularTemplate: Story<FiltersBarProps> = () => {
   return (
     <Container>
       <ControlsContainer>
-        <GridItem colSpan={{ xxs: 2, md: 1 }}>
+        <GridItem colSpan={{ base: 2, md: 1 }}>
           <Text variant={mdMatch ? 'h4' : 'h5'}>All videos (441)</Text>
         </GridItem>
         <Select
