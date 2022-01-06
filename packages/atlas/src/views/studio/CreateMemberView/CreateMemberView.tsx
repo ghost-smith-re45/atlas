@@ -1,35 +1,30 @@
 import { useApolloClient } from '@apollo/client'
+import { zodResolver } from '@hookform/resolvers/zod'
 import debouncePromise from 'awesome-debounce-promise'
 import axios, { AxiosError } from 'axios'
 import React, { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
+import * as z from 'zod'
 
 import { useQueryNodeStateSubscription } from '@/api/hooks'
 import { GetMembershipDocument, GetMembershipQuery, GetMembershipQueryVariables } from '@/api/queries'
+import { Text } from '@/components/Text'
 import { ViewErrorFallback } from '@/components/ViewErrorFallback'
 import { TextArea } from '@/components/_inputs/TextArea'
 import { Loader } from '@/components/_loaders/Loader'
 import { MEMBERSHIP_NAME_PATTERN, URL_PATTERN } from '@/config/regex'
-import { absoluteRoutes } from '@/config/routes'
+import { QUERY_PARAMS } from '@/config/routes'
 import { FAUCET_URL } from '@/config/urls'
+import { useRouterQuery } from '@/hooks/useRouterQuery'
 import { MemberId } from '@/joystream-lib'
 import { useConfirmationModal } from '@/providers/confirmationModal'
 import { useConnectionStatusStore } from '@/providers/connectionStatus'
+import { useSnackbar } from '@/providers/snackbars'
 import { useUser } from '@/providers/user'
-import { textFieldValidation } from '@/utils/formValidationOptions'
 import { SentryLogger } from '@/utils/logs'
 
-import {
-  Form,
-  Header,
-  Hero,
-  StyledAvatar,
-  StyledButton,
-  StyledTextField,
-  SubTitle,
-  Wrapper,
-} from './CreateMemberView.styles'
+import { StyledAvatar, StyledButton, StyledDialogModal, StyledTextField, Wrapper } from './CreateMemberModal.styles'
 
 type Inputs = {
   handle: string
@@ -37,23 +32,12 @@ type Inputs = {
   about: string
 }
 
-export const CreateMemberView = () => {
-  const { activeAccountId, refetchMemberships } = useUser()
+export const CreateMemberModal: React.FC = () => {
+  const { activeAccountId, refetchMemberships, extensionConnected, setActiveUser } = useUser()
   const nodeConnectionStatus = useConnectionStatusStore((state) => state.nodeConnectionStatus)
-
+  const step = useRouterQuery(QUERY_PARAMS.LOGIN)
   const navigate = useNavigate()
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<Inputs>({
-    shouldFocusError: false,
-    defaultValues: {
-      handle: '',
-      avatar: '',
-      about: '',
-    },
-  })
+  const { pathname } = useLocation()
 
   const [membershipBlock, setMembershipBlock] = useState<number | null>(null)
   const [avatarImageUrl, setAvatarImageUrl] = useState('')
@@ -63,7 +47,9 @@ export const CreateMemberView = () => {
     description:
       "Please wait while your membership is being created. Our faucet server will create it for you so you don't need to worry about any fees. This should take about 15 seconds.",
   })
+  const [isCreatingMembership, setIsCreatingMembership] = useState(false)
   const [openErrorDialog, closeErrorDialog] = useConfirmationModal()
+  const { displaySnackbar } = useSnackbar()
 
   const { queryNodeState, error: queryNodeStateError } = useQueryNodeStateSubscription({ skip: !membershipBlock })
   // subscription doesn't allow 'onError' callback
@@ -74,56 +60,20 @@ export const CreateMemberView = () => {
 
   const client = useApolloClient()
 
-  // success
-  useEffect(() => {
-    if (!membershipBlock || !queryNodeState || !activeAccountId) {
-      return
-    }
-
-    if (queryNodeState.indexerHead >= membershipBlock) {
-      // trigger membership refetch
-      closeCreatingMemberDialog()
-      refetchMemberships().then(() => {
-        navigate(absoluteRoutes.studio.signIn())
-      })
-    }
-  }, [activeAccountId, closeCreatingMemberDialog, membershipBlock, navigate, queryNodeState, refetchMemberships])
-
-  const handleCreateMember = handleSubmit(async (data) => {
-    if (!activeAccountId) {
-      return
-    }
-
-    try {
-      openCreatingMemberDialog()
-      const { block } = await createNewMember(activeAccountId, data)
-      setMembershipBlock(block)
-    } catch (error) {
-      closeCreatingMemberDialog()
-      const errorMessage = (error.isAxiosError && (error as AxiosError).response?.data.error) || 'Unknown error'
-      openErrorDialog({
-        iconType: 'error',
-        title: 'Something went wrong...',
-        description: `Some unexpected error was encountered. If this persists, our Discord community may be a good place to find some help. Error code: ${errorMessage}`,
-        secondaryButton: {
-          text: 'Close',
-          onClick: () => closeErrorDialog(),
-        },
-      })
-    }
-  })
-
-  const debouncedHandleAvatarChange = useRef(debouncePromise((value: string) => setAvatarImageUrl(value), 500))
+  const accountSet = !!activeAccountId && !!extensionConnected
 
   const debouncedAvatarValidation = useRef(
     debouncePromise(
       async (value: string): Promise<string | boolean> =>
         new Promise((resolve) => {
-          if (!value) resolve(true)
-          const img = new Image()
-          img.src = value
-          img.onerror = () => resolve('Image not found')
-          img.onload = () => {
+          const image = new Image()
+          image.onload = () => {
+            setAvatarImageUrl(value)
+            resolve(true)
+          }
+          image.onerror = () => resolve(false)
+          image.src = value
+          if (!value) {
             setAvatarImageUrl(value)
             resolve(true)
           }
@@ -141,61 +91,177 @@ export const CreateMemberView = () => {
         variables: { where: { handle: value } },
       })
       if (membershipByUniqueInput) {
-        return 'Member handle already in use'
+        return false
       } else {
         return true
       }
     }, 500)
   )
 
+  const schema = z.object({
+    handle: z
+      .string()
+      .nonempty({ message: 'Member handle cannot be empty' })
+      .min(5, {
+        message: 'Member handle must be at least 5 characters',
+      })
+      .max(40, {
+        message: `Member handle cannot be longer than 40 characters`,
+      })
+      .refine((val) => (val ? MEMBERSHIP_NAME_PATTERN.test(val) : true), {
+        message: 'Member handle may contain only lowercase letters, numbers and underscores',
+      })
+      .refine(
+        async (val) => {
+          const isValid = await debouncedHandleUniqueValidation.current(val)
+          return isValid
+        },
+        { message: 'Member handle already in use' }
+      ),
+    avatar: z
+      .string()
+      .max(400)
+      .refine((val) => (val ? URL_PATTERN.test(val) : true), { message: 'Avatar URL must be a valid url' })
+      .refine(
+        async (val) => {
+          const isValid = await debouncedAvatarValidation.current(val)
+          return isValid
+        },
+        { message: 'Image not found' }
+      )
+      .optional(),
+    about: z.string().max(1000, { message: 'About cannot be longer than 1000 characters' }).optional(),
+  })
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isValid },
+  } = useForm<Inputs>({
+    mode: 'onChange',
+    resolver: zodResolver(schema, { async: true }),
+    shouldFocusError: true,
+    defaultValues: {
+      handle: '',
+      avatar: '',
+      about: '',
+    },
+  })
+
+  // success
+  useEffect(() => {
+    if (!membershipBlock || !queryNodeState || !activeAccountId) {
+      return
+    }
+
+    if (queryNodeState.indexerHead >= membershipBlock) {
+      // trigger membership refetch
+      closeCreatingMemberDialog()
+      refetchMemberships().then(({ data }) => {
+        const lastCreatedMembership = data.memberships[data.memberships.length - 1]
+        if (lastCreatedMembership) {
+          setActiveUser({ memberId: lastCreatedMembership.id, channelId: null })
+        }
+      })
+      setIsCreatingMembership(false)
+      reset()
+      setMembershipBlock(null)
+      displaySnackbar({
+        title: 'Your membership has been created',
+        description: 'Browse, watch, create, collect videos across the platform and have fun!',
+        iconType: 'success',
+      })
+      navigate(pathname)
+    }
+  }, [
+    activeAccountId,
+    closeCreatingMemberDialog,
+    displaySnackbar,
+    membershipBlock,
+    navigate,
+    pathname,
+    queryNodeState,
+    refetchMemberships,
+    reset,
+    setActiveUser,
+  ])
+
+  const handleCreateMember = handleSubmit(async (data) => {
+    if (!activeAccountId) {
+      return
+    }
+
+    try {
+      openCreatingMemberDialog()
+      setIsCreatingMembership(true)
+      const { block } = await createNewMember(activeAccountId, data)
+      setMembershipBlock(block)
+    } catch (error) {
+      closeCreatingMemberDialog()
+      const errorMessage = (error.isAxiosError && (error as AxiosError).response?.data.error) || 'Unknown error'
+      openErrorDialog({
+        iconType: 'error',
+        title: 'Something went wrong...',
+        description: `Some unexpected error was encountered. If this persists, our Discord community may be a good place to find some help. Error code: ${errorMessage}`,
+        secondaryButton: {
+          text: 'Close',
+          onClick: () => {
+            setIsCreatingMembership(false)
+            closeErrorDialog()
+          },
+        },
+      })
+    }
+  })
+
+  const handleExitClick = () => {
+    reset()
+    navigate({ search: '' })
+  }
+
   if (queryNodeStateError) {
     return <ViewErrorFallback />
   }
 
   return (
-    <Wrapper>
-      <Header>
-        <Hero variant="h700">Create your Joystream membership</Hero>
-        <SubTitle variant="t300" secondary>
-          Membership represents you as a member of the Joystream community. You can use it to create a channel and
-          publish content. It also allows you to participate in the platform governance, shaping its future.
-        </SubTitle>
-      </Header>
-      <Form onSubmit={handleCreateMember}>
-        <StyledAvatar size="channel" assetUrl={errors.avatar ? undefined : avatarImageUrl} />
+    <StyledDialogModal
+      title="Create a Joystream membership"
+      show={step === 'member' && accountSet && !isCreatingMembership}
+      dividers
+      as="form"
+      onSubmit={handleCreateMember}
+      onExitClick={handleExitClick}
+      additionalActionsNode={
+        <StyledButton disabled={nodeConnectionStatus !== 'connected' || !isValid} type="submit" size="large">
+          Create membership
+        </StyledButton>
+      }
+    >
+      <Wrapper>
+        <Text variant="t200" secondary>
+          Membership represents you as a member of the Joystream community - it's your on-chain identity. It lets you
+          interact with the network - create a channel, publish content, issue and trade NFTs. It also lets you to
+          participate in the platform governance, shaping its future.
+        </Text>
+        <StyledAvatar
+          size="channel-card"
+          assetUrl={errors.avatar ? undefined : avatarImageUrl}
+          hasAvatarUploadFailed={!!errors.avatar}
+        />
         <StyledTextField
+          autoComplete="off"
           label="Avatar URL"
           placeholder="https://example.com/avatar.jpeg"
-          {...register(
-            'avatar',
-            textFieldValidation({
-              name: 'Avatar URL',
-              pattern: URL_PATTERN,
-              patternMessage: 'must be a valid url',
-              maxLength: 200,
-              required: false,
-              validate: debouncedAvatarValidation.current,
-            })
-          )}
-          onChange={(e) => debouncedHandleAvatarChange.current(e.target.value)}
+          {...register('avatar')}
           error={!!errors.avatar}
           helperText={errors.avatar?.message}
         />
         <StyledTextField
+          autoComplete="off"
           placeholder="johnnysmith"
           label="Member handle"
-          {...register(
-            'handle',
-            textFieldValidation({
-              name: 'Member handle',
-              maxLength: 40,
-              minLength: 5,
-              required: true,
-              pattern: MEMBERSHIP_NAME_PATTERN,
-              patternMessage: 'may contain only lowercase letters, numbers and underscores',
-              validate: debouncedHandleUniqueValidation.current,
-            })
-          )}
+          {...register('handle')}
           error={!!errors.handle}
           helperText={
             errors.handle?.message || 'Member handle may contain only lowercase letters, numbers and underscores'
@@ -205,15 +271,12 @@ export const CreateMemberView = () => {
           label="About"
           placeholder="Anything you'd like to share about yourself with the Joystream community"
           maxLength={1000}
-          {...register('about', textFieldValidation({ name: 'About', maxLength: 1000 }))}
+          {...register('about')}
           error={!!errors.about}
           helperText={errors.about?.message}
         />
-        <StyledButton disabled={nodeConnectionStatus !== 'connected'} type="submit" size="large">
-          Create membership
-        </StyledButton>
-      </Form>
-    </Wrapper>
+      </Wrapper>
+    </StyledDialogModal>
   )
 }
 
@@ -221,7 +284,6 @@ type NewMemberResponse = {
   memberId: MemberId
   block: number
 }
-
 export const createNewMember = async (accountId: string, inputs: Inputs) => {
   try {
     const body = {
